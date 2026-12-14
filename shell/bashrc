@@ -1,0 +1,58 @@
+# Shell comfort for entwickler on the control node, mostly used in the
+# integrated terminal of VS Code. Sourced from ~/.bashrc.
+# Installed by haus-it-kontrollstation/bootstrap.sh: change it there.
+
+# --- history: large, shared between the terminals of VS Code -----------------
+HISTSIZE=10000
+HISTFILESIZE=20000
+HISTCONTROL=ignoreboth
+HISTTIMEFORMAT='%F %T  '
+shopt -s histappend
+
+# --- completion (ansible, git, ssh, ...) -------------------------------------
+if [[ -r /usr/share/bash-completion/bash_completion ]] && ! shopt -oq posix; then
+  . /usr/share/bash-completion/bash_completion
+fi
+
+# --- venv of a repo: activated when entering it, deactivated when leaving ----
+VIRTUAL_ENV_DISABLE_PROMPT=1   # the prompt below shows it
+_haus_it_venv() {
+  local d=$PWD
+  while [[ -n $d && ! -f $d/.venv/bin/activate ]]; do d=${d%/*}; done
+  if [[ -n $d ]]; then
+    if [[ ${VIRTUAL_ENV:-} != "$d/.venv" ]]; then
+      . "$d/.venv/bin/activate"
+      _HAUS_IT_VENV=1
+    fi
+  elif [[ -n ${_HAUS_IT_VENV:-} && -n ${VIRTUAL_ENV:-} ]]; then
+    deactivate
+    unset _HAUS_IT_VENV
+  fi
+}
+
+# --- prompt: entwickler@vm:~/haus-it-ansible (main *) [venv] [vault] $ -------
+if [[ -r /usr/lib/git-core/git-sh-prompt ]]; then
+  . /usr/lib/git-core/git-sh-prompt
+  GIT_PS1_SHOWDIRTYSTATE=1
+  GIT_PS1_SHOWUNTRACKEDFILES=1
+  GIT_PS1_SHOWUPSTREAM=auto
+else
+  __git_ps1() { :; }
+fi
+# [vault] while the vault password is in the keyring (see vault-unlock)
+_haus_it_vault() {
+  keyctl search "$(keyctl get_persistent @u 2>/dev/null)" user ansible-vault &>/dev/null \
+    && printf ' [vault]'
+}
+PS1='\[\e[32m\]\u@\h\[\e[0m\]:\[\e[34m\]\w\[\e[0m\]$(__git_ps1 " (%s)")${VIRTUAL_ENV:+ [venv]}\[\e[33m\]$(_haus_it_vault)\[\e[0m\]\$ '
+
+PROMPT_COMMAND="history -a; _haus_it_venv"
+
+# --- editor: VS Code inside its terminal, nano elsewhere ---------------------
+if [[ ${TERM_PROGRAM:-} == vscode ]] && command -v code &>/dev/null; then
+  export EDITOR="code --wait"
+else
+  export EDITOR=nano
+fi
+
+alias ll='ls -lA'

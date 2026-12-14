@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Removes the ansible-vault password from the keyring before it expires.
+set -euo pipefail
+
+keyring="$(keyctl get_persistent @u)"
+if id="$(keyctl search "$keyring" user ansible-vault 2>/dev/null)"; then
+  keyctl revoke "$id"
+  keyctl unlink "$id" "$keyring" >/dev/null
+  echo "Vault gesperrt."
+else
+  echo "Vault war nicht entsperrt."
+fi

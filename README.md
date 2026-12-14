@@ -1,0 +1,237 @@
+# haus-it-kontrollstation
+
+Baut die Ansible-Kontrollstation auf: eine Debian-13-VM in VirtualBox. Die Konfiguration der Haus-IT selbst liegt im Repo `haus-it-ansible`. Konzept: Notiz "Ansible-Neuaufbau" im Vault Haus-IT.
+
+Dieses Repo ist öffentlich. Es enthält keine Secrets, nur Skripte und die öffentlichen Schlüssel der beiden SSH-CAs. Damit lässt es sich auf einer frischen VM ohne Anmeldung klonen.
+
+## Ergebnis von `bootstrap.sh`
+
+* Benutzer `entwickler` (personenunabhängig), Anmeldung nur per SSH-Zertifikat der User-CA mit Principal `entwickler`.
+* Kein Passwort-Login und kein Root-Login per SSH.
+* `vault-unlock`, `vault-lock`, `vault-pass` in `/usr/local/bin`: das Vault-Passwort liegt nur im Kernel-Keyring, 12 Stunden lang.
+* Git ohne festen Autor: der Autor kommt per `SetEnv` vom SSH-Client der jeweiligen Person.
+* Shell-Komfort für `entwickler` (siehe Kommandozeile).
+* Schlüssel von `entwickler` in `~/.ssh`:
+  * `deploy_haus-it-kontrollstation` und `deploy_haus-it-ansible`: je ein Deploy-Key, über die Host-Aliase `github-haus-it-kontrollstation` und `github-haus-it-ansible`. GitHub erlaubt einen Deploy-Key nur für ein Repo.
+  * `ansible_ed25519`: für das Konto `ansible` auf den verwalteten Hosts.
+* `known_hosts` von `entwickler` vertraut allen Hosts mit einem Zertifikat der Host-CA.
+
+Nicht Teil des Bootstraps: Ansible selbst (das Repo `haus-it-ansible` bringt sein venv mit) und das Klonen der Repos.
+
+## Vertrauensmodell
+
+* **User-CA** (`haus-it-user-ca`): bestätigt, wer sich anmelden darf. Ein Zertifikat nennt Principals; sshd lässt die Anmeldung an einem Konto zu, wenn ein Principal so heißt wie das Konto. Gilt für die Kontrollstation (Principal `entwickler`) und für die verwalteten Hosts (Principal `ansible` und persönliche Konten).
+* **Host-CA** (`haus-it-host-ca`): bestätigt, dass ein Host der ist, für den er sich ausgibt. Ersetzt einzelne Einträge in `known_hosts`.
+* Getrennt, weil die Schlüssel verschieden geschützt werden: Der private Schlüssel der User-CA bleibt offline in KeePassXC. Der der Host-CA darf in ansible-vault liegen, damit Ansible Host-Zertifikate beim Aufbau eines Hosts selbst signiert. Wer ihn erbeutet, kann sich als Host ausgeben, aber nirgends anmelden.
+* Zertifikate gelten 13 Wochen. Ein verlorener Schlüssel ist damit spätestens nach drei Monaten wertlos.
+
+## Prozess: SSH-CAs anlegen (einmalig, Windows)
+
+```powershell
+ssh-keygen -t ed25519 -f haus-it-user-ca -C "Haus-IT SSH User-CA"
+ssh-keygen -t ed25519 -f haus-it-host-ca -C "Haus-IT SSH Host-CA"
+```
+
+* Jeweils mit Passphrase. Die privaten Schlüssel (`haus-it-user-ca`, `haus-it-host-ca`) als Anhang in KeePassXC ablegen, die Dateien danach löschen.
+* `haus-it-user-ca.pub` und `haus-it-host-ca.pub` unverändert in dieses Repo legen.
+* Den privaten Schlüssel der Host-CA bekommt später zusätzlich ansible-vault in `haus-it-ansible`.
+
+## Prozess: Signieren mit der User-CA
+
+Zum Signieren muss der private Schlüssel kurz als Datei vorliegen:
+
+1. `haus-it-user-ca` aus KeePassXC in ein Arbeitsverzeichnis exportieren.
+2. Signieren (persönliches Zertifikat oder Konto `ansible`, siehe unten).
+3. `haus-it-user-ca` wieder löschen.
+
+## Prozess: Persönliches Zertifikat (Windows, alle 3 Monate)
+
+`<schlüssel>` ist der Name des persönlichen privaten Schlüssels in `$HOME\.ssh` (der Pfad aus `IdentityFile`). OpenSSH erwartet daneben:
+
+* `<schlüssel>.pub`: öffentlicher Schlüssel im OpenSSH-Format. Fehlt er (z. B. nur `.public` aus PuTTY vorhanden), aus dem privaten erzeugen:
+
+  ```powershell
+  ssh-keygen -y -f $HOME\.ssh\<schlüssel> | Set-Content -Encoding ascii $HOME\.ssh\<schlüssel>.pub
+  ```
+
+  Nicht mit `>` umleiten: Windows PowerShell 5.1 schreibt dann UTF-16, das liest OpenSSH nicht.
+
+* `<schlüssel>-cert.pub`: das Zertifikat. `ssh-keygen -s` legt es neben `<schlüssel>.pub` an:
+
+  ```powershell
+  ssh-keygen -s haus-it-user-ca -I <person> -n entwickler -V +13w $HOME\.ssh\<schlüssel>.pub
+  ```
+
+`<person>` ist ein kurzer, eindeutiger Name für die Person, bei mehreren Schlüsseln mit Gerät (z. B. `norbert-pelikan`). Er erscheint im Log von sshd und zeigt, wer sich angemeldet hat. `-n` nennt die Principals, also die Konten, an denen sich die Person anmelden darf.
+
+Der OpenSSH-Client nutzt das Zertifikat von selbst. `SetEnv` braucht OpenSSH 7.8 oder neuer (`ssh -V`).
+
+Eintrag in `$HOME\.ssh\config`:
+
+```text
+Host ansible-vm
+  HostName 127.0.0.1
+  Port 2222
+  User entwickler
+  IdentityFile ~/.ssh/<schlüssel>
+  SetEnv GIT_AUTHOR_NAME="<Name>" GIT_AUTHOR_EMAIL=<Mail> GIT_COMMITTER_NAME="<Name>" GIT_COMMITTER_EMAIL=<Mail>
+```
+
+## Prozess: Schlüssel des Kontos `ansible` signieren (alle 3 Monate)
+
+`~entwickler/.ssh/ansible_ed25519.pub` nach Windows holen, dort signieren:
+
+```powershell
+ssh-keygen -s haus-it-user-ca -I ansible-<vm> -n ansible -V +13w ansible_ed25519.pub
+```
+
+`ansible_ed25519-cert.pub` nach `~entwickler/.ssh/` zurückkopieren. Ohne gültiges Zertifikat erreicht Ansible keinen Host.
+
+## Prozess: VM installieren
+
+Gilt für Erstaufbau und Neubau.
+
+1. VirtualBox: neue VM, Debian 13 netinst. Bei der Softwareauswahl nur "SSH-Server" und "Standard-Systemwerkzeuge".
+2. root-Passwort setzen und in KeePassXC ablegen. Es dient nur dem Notzugang über die VirtualBox-Konsole, per SSH ist root gesperrt.
+3. Der Installer verlangt zusätzlich einen Benutzer (Installationsbenutzer). Er wird am Ende entfernt.
+4. Netz: NAT mit Port-Weiterleitung, nur von Windows aus erreichbar (PowerShell, VM ausgeschaltet):
+
+   ```powershell
+   VBoxManage modifyvm "<vm>" --nat-pf1 "ssh,tcp,127.0.0.1,2222,,22"
+   ```
+
+## Prozess: Erstaufbau
+
+Die beiden Repos gibt es danach zweimal: als Arbeitskopie in der VM und bei GitHub. Beim ersten Mal entstehen sie auf Windows, kommen von dort in die VM und werden aus der VM zum ersten Mal gepusht. Danach gibt es auf Windows keine Kopie mehr.
+
+1. Bei GitHub zwei leere Repos anlegen: `haus-it-kontrollstation` (öffentlich) und `haus-it-ansible` (privat).
+2. SSH-CAs anlegen (siehe oben), falls noch nicht geschehen. Beide `.pub` liegen in diesem Repo.
+3. VM installieren (siehe oben).
+4. Beide Repo-Verzeichnisse von Windows in die VM kopieren (Anmeldung mit dem Passwort des Installationsbenutzers):
+
+   ```powershell
+   scp -P 2222 -r haus-it-kontrollstation haus-it-ansible <installationsbenutzer>@127.0.0.1:
+   ```
+
+5. In der VM als root:
+
+   ```bash
+   su -
+   bash ~<installationsbenutzer>/haus-it-kontrollstation/bootstrap.sh
+   ```
+
+   Danach geht SSH nur noch mit Zertifikat. Die laufende Sitzung bleibt bestehen.
+
+6. Die ausgegebenen Deploy-Keys bei GitHub eintragen, je Repo seinen eigenen (Settings, Deploy keys, mit Schreibzugriff).
+7. Als root die Verzeichnisse an `entwickler` übergeben:
+
+   ```bash
+   mv ~<installationsbenutzer>/haus-it-kontrollstation ~<installationsbenutzer>/haus-it-ansible ~entwickler/
+   chown -R entwickler: ~entwickler/haus-it-kontrollstation ~entwickler/haus-it-ansible
+   ```
+
+8. Von Windows aus `ssh ansible-vm` (der Git-Autor kommt per `SetEnv`), dann je Repo ein frisches Git-Repo anlegen und pushen. Ein `.git` von Windows wird verworfen, es enthält Windows-Einstellungen.
+
+   ```bash
+   for repo in haus-it-kontrollstation haus-it-ansible; do
+     cd ~/$repo
+     rm -rf .git
+     git init
+     git add -A
+     git commit -m "Erster Stand"
+     git remote add origin git@github-$repo:<konto>/$repo.git
+     git push -u origin main
+   done
+   ```
+
+9. Beide Repo-Verzeichnisse auf Windows löschen, sobald der Push bei GitHub angekommen ist.
+10. Schlüssel des Kontos `ansible` signieren (siehe oben).
+11. Arbeitsumgebung von Ansible einrichten: README von `haus-it-ansible`.
+12. Installationsbenutzer entfernen: `deluser --remove-home <installationsbenutzer>`.
+
+## Prozess: Neubau
+
+Die VM wird nicht gesichert. Alles Nötige liegt bei GitHub und in KeePassXC; ein Neubau ersetzt die Wiederherstellung.
+
+1. VM installieren (siehe oben), root-Passwort aus KeePassXC.
+2. In der VirtualBox-Konsole als root anmelden, dieses Repo per https klonen und das Skript aufrufen:
+
+   ```bash
+   apt-get install -y git
+   git clone https://github.com/<konto>/haus-it-kontrollstation.git /root/haus-it-kontrollstation
+   bash /root/haus-it-kontrollstation/bootstrap.sh
+   ```
+
+3. Die neuen Deploy-Keys bei GitHub eintragen und die alten der vorigen VM löschen.
+4. Auf Windows den alten Host-Schlüssel der VM vergessen, sonst warnt SSH vor einem geänderten Host:
+
+   ```powershell
+   ssh-keygen -R "[127.0.0.1]:2222"
+   ```
+
+5. `ssh ansible-vm`, dann beide Repos klonen:
+
+   ```bash
+   git clone git@github-haus-it-kontrollstation:<konto>/haus-it-kontrollstation.git
+   git clone git@github-haus-it-ansible:<konto>/haus-it-ansible.git
+   sudo rm -rf /root/haus-it-kontrollstation
+   ```
+
+6. Schlüssel des Kontos `ansible` signieren (siehe oben).
+7. Arbeitsumgebung von Ansible einrichten: README von `haus-it-ansible`.
+8. Installationsbenutzer entfernen: `sudo deluser --remove-home <installationsbenutzer>`.
+
+## Prozess: Bootstrap ändern
+
+1. In der VM `~/haus-it-kontrollstation` bearbeiten (VS Code), committen, pushen.
+2. Anwenden: `sudo bash ~/haus-it-kontrollstation/bootstrap.sh`. Das Skript ist idempotent.
+
+`~/.ssh/config` schreibt das Skript nur, wenn sie fehlt. Änderungen daran von Hand nachziehen.
+
+## Prozess: Person hinzufügen oder entfernen
+
+* Hinzufügen: persönliches Zertifikat für den Schlüssel der Person signieren (siehe oben). Auf der VM ändert sich nichts.
+* Entfernen: kein neues Zertifikat mehr ausstellen. Das letzte gilt bis zu seinem Ablauf weiter (höchstens 13 Wochen); eine Sperrliste ist auf der VM nicht eingerichtet. Muss der Zugang sofort enden: Neubau mit einer neuen User-CA.
+
+## Notzugänge
+
+Mit `AuthorizedKeysFile none` gibt es keinen SSH-Zugang an der CA vorbei. Das ist gewollt. Notzugänge gehen deshalb über die Konsole, nicht über SSH.
+
+Kontrollstation:
+
+* **VirtualBox-Konsole, root mit Passwort** aus KeePassXC. Erste Wahl, z. B. wenn das persönliche Zertifikat abgelaufen ist und die CA gerade nicht greifbar ist, oder sshd nicht startet.
+* **GRUB, ohne Passwort:** beim Start im GRUB-Menü `e`, an die Zeile mit `linux` ` init=/bin/bash` anhängen, `Strg+X`. Es startet eine root-Shell ohne Anmeldung; Dateisystem mit `mount -o remount,rw /` beschreibbar machen. Wer das VirtualBox-Fenster bedienen kann, hat damit vollen Zugriff, ein Passwort schützt hier nicht.
+* **Platte einhängen:** die `.vdi` in einer anderen VM oder eine Rettungs-ISO in dieser VM. Umständlich, nur wenn die VM nicht mehr startet und Daten darauf noch gebraucht werden.
+* **Neubau:** immer möglich, solange GitHub und KeePassXC erreichbar sind.
+
+Verwaltete Hosts:
+
+* **Konsole** des Hypervisors bzw. des Anbieters (Proxmox, Hetzner Cloud) mit dem root-Passwort des Hosts.
+* Abgelaufenes Zertifikat des Kontos `ansible`: neu signieren (siehe oben), kein Notzugang nötig.
+
+CA-Schlüssel:
+
+* Verloren oder unbrauchbar: neue CA anlegen, alle Zertifikate neu ausstellen, die `.pub` in diesem Repo und in `haus-it-ansible` ersetzen, Bootstrap und Ansible erneut ausführen. Bis dahin hilft nur die Konsole.
+* KeePassXC selbst ist damit der wichtigste Baustein: seine Sicherung entscheidet, ob ein Neubau möglich ist.
+
+## Kommandozeile
+
+Gearbeitet wird in VS Code (Remote-SSH). Ansible, Git und `vault-unlock` laufen dabei im Terminal von VS Code: einer bash als `entwickler` auf der VM. Deshalb bringt der Bootstrap etwas Komfort mit (`shell/bashrc`, nach `/usr/local/share/haus-it/bashrc`, eingebunden am Ende von `~/.bashrc`):
+
+* Prompt: `entwickler@vm:~/haus-it-ansible (main *) [venv] [vault] $`
+  * Git-Branch mit Zustand (`*` geändert, `%` unversioniert, `<`/`>` hinter bzw. vor GitHub).
+  * `[venv]`, wenn ein venv aktiv ist.
+  * `[vault]`, solange das Vault-Passwort im Keyring liegt.
+* Das `.venv` eines Repos wird beim Wechsel in das Repo aktiviert und beim Verlassen deaktiviert; `source .venv/bin/activate` entfällt.
+* Ergänzung per Tab für Ansible, Git, SSH (`bash-completion`).
+* History mit 10 000 Einträgen und Zeitstempel, sofort geschrieben, damit mehrere Terminals sie teilen.
+* Editor: im Terminal von VS Code ist es VS Code (z. B. für Commit-Nachrichten), sonst nano.
+* `ll` für `ls -lA`.
+
+Änderungen in `shell/bashrc`, dann den Bootstrap erneut ausführen (Prozess: Bootstrap ändern) und ein neues Terminal öffnen.
+
+## Vault-Passwort
+
+* `vault-unlock` einmal je Arbeitstag bzw. nach jedem Start der VM. `VAULT_TTL=<sekunden>` ändert die Dauer.
+* `vault-lock` sperrt vorzeitig.
+* `vault-pass` liest nur aus dem Keyring und fragt nie; es ist das `vault_password_file` in `haus-it-ansible`.
