@@ -230,6 +230,33 @@ Gearbeitet wird in VS Code (Remote-SSH). Ansible, Git und `vault-unlock` laufen 
 
 Änderungen in `shell/bashrc`, dann den Bootstrap erneut ausführen (Prozess: Bootstrap ändern) und ein neues Terminal öffnen.
 
+## Arbeiten mit VS Code
+Beide Repos liegen in einem Workspace, VS Code läuft per Remote-SSH auf der VM.
+
+Einmalig einrichten:
+
+Auf Windows die Erweiterung „Remote - SSH“ (Microsoft) installieren.
+F1 → „Remote-SSH: Connect to Host…“ → ansible-vm (Eintrag aus ~/.ssh/config mit Zertifikat und SetEnv).
+Ordner ~/haus-it-ansible öffnen, „File → Add Folder to Workspace…“ → ~/haus-it-kontrollstation, „File → Save Workspace As…“ → ~/haus-it.code-workspace (im Home, nicht in einem Repo).
+Erweiterungen mit „Install in SSH: ansible-vm“ installieren:
+Ansible (Red Hat), bringt YAML (Red Hat) mit.
+Python (Microsoft).
+ShellCheck (timonwong), optional.
+F1 → „Python: Select Interpreter“ → ~/haus-it-ansible/.venv/bin/python. Die Ansible-Erweiterung nutzt dann ansible und ansible-lint aus dem venv.
+Täglich:
+
+Workspace öffnen („File → Open Recent“).
+Terminal (Strg+`) im Ordner haus-it-ansible, das venv ist aktiv.
+vault-unlock, der Prompt zeigt [vault].
+Bearbeiten, prüfen mit z. B. ansible-playbook playbooks/site.yml --limit nas --check --diff.
+Committen in der Source-Control-Ansicht (Strg+Shift+G), sie zeigt beide Repos getrennt.
+Hinweise:
+
+Mehrere Terminals teilen die History.
+ansible-vault edit … öffnet VS Code; gespeichert und verschlüsselt wird beim Schließen des Tabs.
+Häufige Läufe als Tasks in haus-it-ansible/.vscode/tasks.json, Start mit Strg+Shift+B.
+Nach einem Neustart der VM ist das Vault-Passwort weg (kein [vault] im Prompt).
+
 ## Vault-Passwort
 
 * `vault-unlock` einmal je Arbeitstag bzw. nach jedem Start der VM. `VAULT_TTL=<sekunden>` ändert die Dauer.
