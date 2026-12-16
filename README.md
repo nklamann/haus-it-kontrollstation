@@ -1,22 +1,8 @@
 # haus-it-kontrollstation
 
-Baut die Ansible-Kontrollstation auf: eine Debian-13-VM in VirtualBox. Die Konfiguration der Haus-IT selbst liegt im Repo `haus-it-ansible`. Konzept: Notiz "Ansible-Neuaufbau" im Vault Haus-IT.
+Baut die Ansible-Kontrollstation auf: eine Debian-13-VM in VirtualBox. Die Konfiguration der Haus-IT selbst liegt im Repo `haus-it-ansible`. Fachliche Beschreibung in obsidian://open?vault=Haus-IT&file=Betriebsprozesse%2F%C3%84nderungen%20durchf%C3%BChren%2FDie%20zentrale%20Kontrollstation%20(Ansible).md
 
 Dieses Repo ist öffentlich. Es enthält keine Secrets, nur Skripte und die öffentlichen Schlüssel der beiden SSH-CAs. Damit lässt es sich auf einer frischen VM ohne Anmeldung klonen.
-
-## Ergebnis von `bootstrap.sh`
-
-* Benutzer `entwickler` (personenunabhängig), Anmeldung nur per SSH-Zertifikat der User-CA mit Principal `entwickler`.
-* Kein Passwort-Login und kein Root-Login per SSH.
-* `vault-unlock`, `vault-lock`, `vault-pass` in `/usr/local/bin`: das Vault-Passwort liegt nur im Kernel-Keyring, 12 Stunden lang.
-* Git ohne festen Autor: der Autor kommt per `SetEnv` vom SSH-Client der jeweiligen Person.
-* Shell-Komfort für `entwickler` (siehe Kommandozeile).
-* Schlüssel von `entwickler` in `~/.ssh`:
-  * `deploy_haus-it-kontrollstation` und `deploy_haus-it-ansible`: je ein Deploy-Key, über die Host-Aliase `github-haus-it-kontrollstation` und `github-haus-it-ansible`. GitHub erlaubt einen Deploy-Key nur für ein Repo.
-  * `ansible_ed25519`: für das Konto `ansible` auf den verwalteten Hosts.
-* `known_hosts` von `entwickler` vertraut allen Hosts mit einem Zertifikat der Host-CA.
-
-Nicht Teil des Bootstraps: Ansible selbst (das Repo `haus-it-ansible` bringt sein venv mit) und das Klonen der Repos.
 
 ## Vertrauensmodell
 
@@ -102,7 +88,6 @@ Gilt für Erstaufbau und Neubau.
 
 ## Prozess: Erstaufbau
 
-Die beiden Repos gibt es danach zweimal: als Arbeitskopie in der VM und bei GitHub. Beim ersten Mal entstehen sie auf Windows, kommen von dort in die VM und werden aus der VM zum ersten Mal gepusht. Danach gibt es auf Windows keine Kopie mehr.
 
 1. Bei GitHub zwei leere Repos anlegen: `haus-it-kontrollstation` (öffentlich) und `haus-it-ansible` (privat).
 2. SSH-CAs anlegen (siehe oben), falls noch nicht geschehen. Beide `.pub` liegen in diesem Repo.
@@ -149,7 +134,34 @@ Die beiden Repos gibt es danach zweimal: als Arbeitskopie in der VM und bei GitH
 11. Arbeitsumgebung von Ansible einrichten: README von `haus-it-ansible`.
 12. Installationsbenutzer entfernen: `deluser --remove-home <installationsbenutzer>`.
 
-## Prozess: Neubau
+### Ergebnis von `bootstrap.sh`
+
+* Benutzer `entwickler` (personenunabhängig), Anmeldung nur per SSH-Zertifikat der User-CA mit Principal `entwickler`.
+* Kein Passwort-Login und kein Root-Login per SSH.
+* `vault-unlock`, `vault-lock`, `vault-pass` in `/usr/local/bin`: das Vault-Passwort liegt nur im Kernel-Keyring, 12 Stunden lang.
+* Git ohne festen Autor: der Autor kommt per `SetEnv` vom SSH-Client der jeweiligen Person.
+* Shell-Komfort für `entwickler` (siehe Kommandozeile).
+* Schlüssel von `entwickler` in `~/.ssh`:
+  * `deploy_haus-it-kontrollstation` und `deploy_haus-it-ansible`: je ein Deploy-Key, über die Host-Aliase `github-haus-it-kontrollstation` und `github-haus-it-ansible`. GitHub erlaubt einen Deploy-Key nur für ein Repo.
+  * `ansible_ed25519`: für das Konto `ansible` auf den verwalteten Hosts.
+* `known_hosts` von `entwickler` vertraut allen Hosts mit einem Zertifikat der Host-CA.
+
+Nicht Teil des Bootstraps: Ansible selbst (das Repo `haus-it-ansible` bringt sein venv mit) und das Klonen der Repos.
+
+### VSCode einmalig einrichten
+Einmalig einrichten:
+
+Auf Windows die Erweiterung „Remote - SSH“ (Microsoft) installieren.
+F1 → „Remote-SSH: Connect to Host…“ → ansible-vm (Eintrag aus ~/.ssh/config mit Zertifikat und SetEnv).
+Ordner ~/haus-it-ansible öffnen, „File → Add Folder to Workspace…“ → ~/haus-it-kontrollstation, „File → Save Workspace As…“ → ~/haus-it.code-workspace (im Home, nicht in einem Repo).
+Erweiterungen mit „Install in SSH: ansible-vm“ installieren:
+Ansible (Red Hat), bringt YAML (Red Hat) mit.
+Python (Microsoft).
+ShellCheck (timonwong), optional.
+F1 → „Python: Select Interpreter“ → ~/haus-it-ansible/.venv/bin/python. Die Ansible-Erweiterung nutzt dann ansible und ansible-lint aus dem venv.
+Täglich:
+
+## Prozess: Neubau auf Windows-Rechner
 
 Die VM wird nicht gesichert. Alles Nötige liegt bei GitHub und in KeePassXC; ein Neubau ersetzt die Wiederherstellung.
 
@@ -193,7 +205,7 @@ Die VM wird nicht gesichert. Alles Nötige liegt bei GitHub und in KeePassXC; ei
 * Hinzufügen: persönliches Zertifikat für den Schlüssel der Person signieren (siehe oben). Auf der VM ändert sich nichts.
 * Entfernen: kein neues Zertifikat mehr ausstellen. Das letzte gilt bis zu seinem Ablauf weiter (höchstens 13 Wochen); eine Sperrliste ist auf der VM nicht eingerichtet. Muss der Zugang sofort enden: Neubau mit einer neuen User-CA.
 
-## Notzugänge
+## Prozess: Notzugänge
 
 Mit `AuthorizedKeysFile none` gibt es keinen SSH-Zugang an der CA vorbei. Das ist gewollt. Notzugänge gehen deshalb über die Konsole, nicht über SSH.
 
@@ -214,7 +226,8 @@ CA-Schlüssel:
 * Verloren oder unbrauchbar: neue CA anlegen, alle Zertifikate neu ausstellen, die `.pub` in diesem Repo und in `haus-it-ansible` ersetzen, Bootstrap und Ansible erneut ausführen. Bis dahin hilft nur die Konsole.
 * KeePassXC selbst ist damit der wichtigste Baustein: seine Sicherung entscheidet, ob ein Neubau möglich ist.
 
-## Kommandozeile
+## Alltagsarbeit mit der Kontrollstation
+### Kommandozeile
 
 Gearbeitet wird in VS Code (Remote-SSH). Ansible, Git und `vault-unlock` laufen dabei im Terminal von VS Code: einer bash als `entwickler` auf der VM. Deshalb bringt der Bootstrap etwas Komfort mit (`shell/bashrc`, nach `/usr/local/share/haus-it/bashrc`, eingebunden am Ende von `~/.bashrc`):
 
@@ -230,20 +243,8 @@ Gearbeitet wird in VS Code (Remote-SSH). Ansible, Git und `vault-unlock` laufen 
 
 Änderungen in `shell/bashrc`, dann den Bootstrap erneut ausführen (Prozess: Bootstrap ändern) und ein neues Terminal öffnen.
 
-## Arbeiten mit VS Code
+### Arbeiten mit VS Code
 Beide Repos liegen in einem Workspace, VS Code läuft per Remote-SSH auf der VM.
-
-Einmalig einrichten:
-
-Auf Windows die Erweiterung „Remote - SSH“ (Microsoft) installieren.
-F1 → „Remote-SSH: Connect to Host…“ → ansible-vm (Eintrag aus ~/.ssh/config mit Zertifikat und SetEnv).
-Ordner ~/haus-it-ansible öffnen, „File → Add Folder to Workspace…“ → ~/haus-it-kontrollstation, „File → Save Workspace As…“ → ~/haus-it.code-workspace (im Home, nicht in einem Repo).
-Erweiterungen mit „Install in SSH: ansible-vm“ installieren:
-Ansible (Red Hat), bringt YAML (Red Hat) mit.
-Python (Microsoft).
-ShellCheck (timonwong), optional.
-F1 → „Python: Select Interpreter“ → ~/haus-it-ansible/.venv/bin/python. Die Ansible-Erweiterung nutzt dann ansible und ansible-lint aus dem venv.
-Täglich:
 
 Workspace öffnen („File → Open Recent“).
 Terminal (Strg+`) im Ordner haus-it-ansible, das venv ist aktiv.
@@ -257,7 +258,7 @@ ansible-vault edit … öffnet VS Code; gespeichert und verschlüsselt wird beim
 Häufige Läufe als Tasks in haus-it-ansible/.vscode/tasks.json, Start mit Strg+Shift+B.
 Nach einem Neustart der VM ist das Vault-Passwort weg (kein [vault] im Prompt).
 
-## Vault-Passwort
+### Vault-Passwort für Ansible
 
 * `vault-unlock` einmal je Arbeitstag bzw. nach jedem Start der VM. `VAULT_TTL=<sekunden>` ändert die Dauer.
 * `vault-lock` sperrt vorzeitig.
