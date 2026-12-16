@@ -43,9 +43,16 @@ step "Pakete"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
 # python3-venv: the Ansible repo creates its venv itself
+# sshpass: ansible -k (password login of the installation user on new hosts)
 apt-get install -y -q --no-install-recommends \
   openssh-server openssh-client git python3 python3-venv keyutils sudo \
-  curl ca-certificates rsync less bash-completion
+  curl ca-certificates rsync less bash-completion sshpass locales
+# en_US.UTF-8: the git extension of VS Code runs git and the pre-commit hooks
+# with LC_ALL=en_US.UTF-8; Ansible refuses to start without that locale.
+sed -i 's/^# *en_US.UTF-8 UTF-8$/en_US.UTF-8 UTF-8/' /etc/locale.gen
+grep -qx 'en_US.UTF-8 UTF-8' /etc/locale.gen \
+  || echo 'en_US.UTF-8 UTF-8' >>/etc/locale.gen
+locale -a | grep -qx 'en_US.utf8' || locale-gen
 for ca in "$USER_CA" "$HOST_CA"; do
   ssh-keygen -l -f "$ca" >/dev/null || die "$ca ist kein öffentlicher SSH-Schlüssel"
 done
