@@ -45,10 +45,10 @@ Zum Signieren muss der private Schlüssel kurz als Datei vorliegen:
 * `<schlüssel>-cert.pub`: das Zertifikat. `ssh-keygen -s` legt es neben `<schlüssel>.pub` an:
 
   ```powershell
-  ssh-keygen -s haus-it-user-ca -I <person> -n entwickler -V +13w $HOME\.ssh\<schlüssel>.pub
+  ssh-keygen -s haus-it-user-ca -I <person> -n entwickler,<konto> -V +13w $HOME\.ssh\<schlüssel>.pub
   ```
 
-`<person>` ist ein kurzer, eindeutiger Name für die Person, bei mehreren Schlüsseln mit Gerät (z. B. `norbert-pelikan`). Er erscheint im Log von sshd und zeigt, wer sich angemeldet hat. `-n` nennt die Principals, also die Konten, an denen sich die Person anmelden darf.
+`<person>` ist ein kurzer, eindeutiger Name für die Person, bei mehreren Schlüsseln mit Gerät (z. B. `norbert-pelikan`). Er erscheint im Log von sshd und zeigt, wer sich angemeldet hat. `-n` nennt die Principals, also die Konten, an denen sich die Person anmelden darf: `entwickler` für die Kontrollstation, `<konto>` für das persönliche Konto auf den verwalteten Hosts (z. B. `norbert`, wie in `base_users` in haus-it-ansible). Ohne `<konto>` ist auf den Hosts keine persönliche Anmeldung möglich.
 
 Der OpenSSH-Client nutzt das Zertifikat von selbst. `SetEnv` braucht OpenSSH 7.8 oder neuer (`ssh -V`).
 
