@@ -4,7 +4,11 @@
 # background tool (VS Code, ansible-lint) waits for input.
 set -euo pipefail
 
-keyring="$(keyctl get_persistent @u)"
+# The VS Code server outlives the SSH login that started it; PAM then revokes
+# its session keyring. Without one the persistent keyring is not possessed
+# (no search, no write), so give this script a fresh session keyring.
+keyctl rdescribe @s >/dev/null 2>&1 || keyctl new_session >/dev/null
+keyring="$(keyctl get_persistent @s)"
 if ! id="$(keyctl search "$keyring" user ansible-vault 2>/dev/null)"; then
   echo "Vault gesperrt: erst vault-unlock aufrufen." >&2
   exit 1

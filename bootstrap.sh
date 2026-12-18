@@ -47,6 +47,9 @@ apt-get update -q
 apt-get install -y -q --no-install-recommends \
   openssh-server openssh-client git python3 python3-venv keyutils sudo \
   curl ca-certificates rsync less bash-completion sshpass locales
+# VirtualBox Guest Additions build their kernel modules, also after kernel updates
+apt-get install -y -q --no-install-recommends \
+  build-essential linux-headers-amd64 bzip2
 # en_US.UTF-8: the git extension of VS Code runs git and the pre-commit hooks
 # with LC_ALL=en_US.UTF-8; Ansible refuses to start without that locale.
 sed -i 's/^# *en_US.UTF-8 UTF-8$/en_US.UTF-8 UTF-8/' /etc/locale.gen
@@ -67,6 +70,31 @@ fi
 usermod -p '*' "$ADMIN_USER"
 HOME_DIR="$(getent passwd "$ADMIN_USER" | cut -d: -f6)"
 readonly HOME_DIR
+
+# --- VirtualBox Guest Additions ----------------------------------------------
+# Not in Debian main: installed from the Guest Additions CD of VirtualBox
+# (Devices > Insert Guest Additions CD image). Without the CD this step only
+# reports; installed additions are kept.
+step "VirtualBox Guest Additions"
+if command -v VBoxControl &>/dev/null; then
+  echo "installiert: $(VBoxControl --nologo --version)"
+elif blkid /dev/sr0 &>/dev/null; then
+  cdrom="$(mktemp -d)"
+  mount -o ro /dev/sr0 "$cdrom"
+  [[ -f $cdrom/VBoxLinuxAdditions.run ]] \
+    || { umount "$cdrom"; die "CD in /dev/sr0 ist nicht die Guest-Additions-CD"; }
+  # Exits non-zero if the running modules can only be replaced by a reboot.
+  sh "$cdrom/VBoxLinuxAdditions.run" --nox11 \
+    || echo "WARNUNG: Installer meldet einen Fehler, nach Neustart prüfen: VBoxControl --version"
+  umount "$cdrom"
+  rmdir "$cdrom"
+else
+  echo "WARNUNG: keine Guest-Additions-CD eingelegt, übersprungen (README.md, VM installieren)."
+fi
+# Shared folders: the installer creates the group vboxsf.
+if getent group vboxsf &>/dev/null; then
+  usermod -aG vboxsf "$ADMIN_USER"
+fi
 
 # The ansible key on this VM is root on all hosts anyway, sudo adds nothing.
 sudoers="$(mktemp)"

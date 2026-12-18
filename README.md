@@ -9,6 +9,7 @@ Dieses Repo ist öffentlich. Es enthält keine Secrets, nur Skripte und die öff
 * **User-CA** (`haus-it-user-ca`): bestätigt, wer sich anmelden darf. Ein Zertifikat nennt Principals; sshd lässt die Anmeldung an einem Konto zu, wenn ein Principal so heißt wie das Konto. Gilt für die Kontrollstation (Principal `entwickler`) und für die verwalteten Hosts (Principal `ansible` und persönliche Konten).
 * **Host-CA** (`haus-it-host-ca`): bestätigt, dass ein Host der ist, für den er sich ausgibt. Ersetzt einzelne Einträge in `known_hosts`.
 * Getrennt, weil die Schlüssel verschieden geschützt werden: Der private Schlüssel der User-CA bleibt offline in KeePassXC. Der der Host-CA darf in ansible-vault liegen, damit Ansible Host-Zertifikate beim Aufbau eines Hosts selbst signiert. Wer ihn erbeutet, kann sich als Host ausgeben, aber nirgends anmelden.
+* KeePassXC-Datenbank: liegt auf Windows, die VM sieht sie über einen gemeinsamen Ordner (siehe Gemeinsamer Ordner für KeePassXC).
 * Zertifikate gelten 13 Wochen. Ein verlorener Schlüssel ist damit spätestens nach drei Monaten wertlos.
 
 ## Prozess: SSH-CAs anlegen (einmalig, Windows)
@@ -86,6 +87,32 @@ Gilt für Erstaufbau und Neubau.
    VBoxManage modifyvm "<vm>" --nat-pf1 "ssh,tcp,127.0.0.1,2222,,22"
    ```
 
+5. Nach der Installation, vor `bootstrap.sh`: im VM-Fenster „Geräte → Gasterweiterungen einlegen“. Der Bootstrap installiert die Guest Additions von dieser CD. Ohne CD überspringt er sie mit Warnung; dann CD einlegen und den Bootstrap erneut ausführen.
+6. Gemeinsamen Ordner einrichten (siehe Gemeinsamer Ordner für KeePassXC).
+
+## Prozess: Gemeinsamer Ordner für KeePassXC
+
+Zweck: Ansible liest Schlüsselmaterial direkt aus der KeePassXC-Datenbank (`Haus-IT.kdbx`) auf Windows. Damit entfällt das Hin- und Herkopieren von Schlüsseln zwischen Windows und VM.
+
+Einrichten (VM-Einstellungen → Gemeinsame Ordner, braucht die Guest Additions):
+
+* Ordnerpfad: eigener Windows-Ordner, der nur `Haus-IT.kdbx` enthält
+* Name: `keepass`
+* Automatisch einbinden: ja, ohne Einbindepunkt
+* Permanent: ja
+
+In der VM:
+
+* Eingehängt unter `/media/sf_keepass`, Eigentümer `root:vboxsf`, Rechte `0770`.
+* Pfad für Ansible: `/media/sf_keepass/Haus-IT.kdbx`.
+* `entwickler` ist in der Gruppe `vboxsf` (Bootstrap), wirksam ab der nächsten Anmeldung.
+
+Sicherheit:
+
+* Alles im Ordner ist für `entwickler` und root auf der VM lesbar, auch für Werkzeuge im Terminal und in VS Code. Deshalb liegt dort nur die Datenbank, keine weiteren Schlüssel.
+* Die Datenbank bleibt verschlüsselt; ihr Passwort liegt nicht im Klartext auf der VM.
+* Claude Code darf `/media/sf_keepass` nicht lesen (Sperre in `haus-it-ansible/.claude/settings.json`).
+
 ## Prozess: Erstaufbau
 
 
@@ -138,6 +165,7 @@ Gilt für Erstaufbau und Neubau.
 
 * Benutzer `entwickler` (personenunabhängig), Anmeldung nur per SSH-Zertifikat der User-CA mit Principal `entwickler`.
 * Kein Passwort-Login und kein Root-Login per SSH.
+* VirtualBox Guest Additions (von der eingelegten CD), `entwickler` in der Gruppe `vboxsf` für gemeinsame Ordner. Wirkt nach Neustart bzw. neuer Anmeldung. Compiler und Kernel-Header bleiben installiert, damit die Module nach Kernel-Updates neu gebaut werden.
 * `vault-unlock`, `vault-lock`, `vault-pass` in `/usr/local/bin`: das Vault-Passwort liegt nur im Kernel-Keyring, 12 Stunden lang.
 * Git ohne festen Autor: der Autor kommt per `SetEnv` vom SSH-Client der jeweiligen Person.
 * Shell-Komfort für `entwickler` (siehe Kommandozeile).
@@ -199,6 +227,20 @@ Die VM wird nicht gesichert. Alles Nötige liegt bei GitHub und in KeePassXC; ei
 2. Anwenden: `sudo bash ~/haus-it-kontrollstation/bootstrap.sh`. Das Skript ist idempotent.
 
 `~/.ssh/config` schreibt das Skript nur, wenn sie fehlt. Änderungen daran von Hand nachziehen.
+
+## Prozess: Guest Additions aktualisieren (nach VirtualBox-Update)
+
+Der Bootstrap installiert sie nur, wenn sie fehlen. Für eine neue Version:
+
+1. Im VM-Fenster „Geräte → Gasterweiterungen einlegen“.
+2. Installieren und neu starten:
+
+   ```bash
+   sudo mount -o ro /dev/sr0 /mnt
+   sudo sh /mnt/VBoxLinuxAdditions.run --nox11
+   sudo umount /mnt
+   sudo reboot
+   ```
 
 ## Prozess: Person hinzufügen oder entfernen
 
