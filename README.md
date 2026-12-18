@@ -51,9 +51,45 @@ Zum Signieren muss der private Schlüssel kurz als Datei vorliegen:
 
 `<person>` ist ein kurzer, eindeutiger Name für die Person, bei mehreren Schlüsseln mit Gerät (z. B. `norbert-pelikan`). Er erscheint im Log von sshd und zeigt, wer sich angemeldet hat. `-n` nennt die Principals, also die Konten, an denen sich die Person anmelden darf: `entwickler` für die Kontrollstation, `<konto>` für das persönliche Konto auf den verwalteten Hosts (z. B. `norbert`, wie in `base_users` in haus-it-ansible). Ohne `<konto>` ist auf den Hosts keine persönliche Anmeldung möglich.
 
-Der OpenSSH-Client nutzt das Zertifikat von selbst. `SetEnv` braucht OpenSSH 7.8 oder neuer (`ssh -V`).
+Prüfen: `ssh-keygen -L -f $HOME\.ssh\<schlüssel>-cert.pub` zeigt Key ID, Principals und Gültigkeit.
 
-Eintrag in `$HOME\.ssh\config`:
+Der Client muss das Zertifikat anbieten, nicht nur den Schlüssel. Sonst lehnt der Host ab (`Permission denied (publickey)`, in `ssh -v` steht `ECDSA` bzw. `ED25519` statt `…-CERT`). Zwei Wege, beide in Ordnung:
+
+**Weg 1: ssh-agent, ohne Eintrag in `$HOME\.ssh\config`.** So arbeitet z. B. MobaXterm.
+
+* Schlüssel samt Zertifikat in den ssh-agent laden, mit Dateinamen. `ssh-add` nimmt `<schlüssel>-cert.pub` daneben mit (`Certificate added: …`):
+
+  ```powershell
+  ssh-add -d $HOME\.ssh\<schlüssel>
+  ssh-add $HOME\.ssh\<schlüssel>
+  ssh-add -l
+  ```
+
+  `ssh-add -l` zeigt danach eine Zeile `(…-CERT)`.
+* Zusätzlicher Schritt nach jedem neuen Zertifikat: diese Befehle wiederholen. Der Windows-ssh-agent behält Schlüssel über Neustarts und hält sonst den alten Stand (Schlüssel ohne oder mit abgelaufenem Zertifikat).
+* `ssh-add` bzw. `ssh-add -d` ohne Dateinamen wirken nur auf `id_*` und lassen `<schlüssel>` unverändert.
+* Konto immer angeben: `ssh <konto>@192.168.178.2`. Ohne `<konto>@` nimmt ssh den Windows-Benutzernamen, der Host meldet `Invalid user`.
+* Der Client probiert alle Schlüssel aus dem ssh-agent der Reihe nach; sshd erlaubt 6 Versuche. Bei vielen Schlüsseln im ssh-agent droht `Too many authentication failures`, dann Weg 2.
+
+**Weg 2: Einträge in `$HOME\.ssh\config`.** Mit `IdentityFile` nimmt der OpenSSH-Client `<schlüssel>-cert.pub` daneben von selbst; nach einem neuen Zertifikat ist nichts weiter zu tun.
+
+```text
+Host backup-nas
+  HostName 192.168.178.2
+
+# All hosts at fm174: personal account and certificate
+Host 192.168.178.* *.fm174.intern backup-nas
+  User <konto>
+  IdentityFile ~/.ssh/<schlüssel>
+  CertificateFile ~/.ssh/<schlüssel>-cert.pub
+  IdentitiesOnly yes
+```
+
+* `Host` vergleicht mit dem Namen auf der Kommandozeile, nicht mit `HostName`. Der allgemeine Block gilt für Adresse, vollen Namen und die Kurznamen in seiner Liste.
+* ssh nimmt je Einstellung den ersten passenden Wert: Der Kurzname-Eintrag liefert die Adresse, der allgemeine Block Konto und Schlüssel. Ein neuer Host braucht seinen Zweizeiler und seinen Kurznamen in der `Host`-Zeile.
+* `IdentitiesOnly yes`: nur dieser Schlüssel, nicht vorher alle aus dem ssh-agent.
+
+**Kontrollstation:** braucht in beiden Fällen einen Eintrag in `$HOME\.ssh\config`, wegen Port und `SetEnv` (OpenSSH 7.8 oder neuer, `ssh -V`):
 
 ```text
 Host ansible-vm
@@ -63,6 +99,17 @@ Host ansible-vm
   IdentityFile ~/.ssh/<schlüssel>
   SetEnv GIT_AUTHOR_NAME="<Name>" GIT_AUTHOR_EMAIL=<Mail> GIT_COMMITTER_NAME="<Name>" GIT_COMMITTER_EMAIL=<Mail>
 ```
+
+Host-CA auf Windows (einmalig): Hosts weisen sich mit einem Zertifikat der Host-CA aus. Damit Windows das prüft statt einzelner Host-Schlüssel, in `$HOME\.ssh\known_hosts` eintragen (Inhalt von `haus-it-host-ca.pub`):
+
+```text
+@cert-authority 192.168.178.*,*.fm174.intern ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAam5ihOnu4JttM5kv4N0Cd//4CBlP8Bt7VE1saFrizJ Haus-IT SSH Host-CA
+```
+
+* Die Host-CA bürgt auf Windows nur für das Heimnetz: Adressen `192.168.178.*` und Namen in `fm174.intern`.
+* ssh vergleicht mit dem Namen, zu dem es verbindet; bei einem Eintrag mit `HostName` ist das die Adresse. Deshalb in den Host-Einträgen die Adresse als `HostName` angeben, dann gilt das Muster für jeden neuen Host.
+* Das Host-Zertifikat nennt Kurzname, Adresse und `<host>.fm174.intern` (Ansible, `base_sshd_host_cert_principals`).
+* Alte Einzeleinträge der Hosts entfernen, z. B. `ssh-keygen -R 192.168.178.2`. Sonst vertraut ssh weiter dem alten Schlüssel (`ssh -v` zeigt `No matching CA found. Retry with plain key`).
 
 ## Prozess: Schlüssel des Kontos `ansible` signieren (alle 3 Monate)
 
