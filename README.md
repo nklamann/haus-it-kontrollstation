@@ -167,6 +167,7 @@ Sicherheit:
 * Kein Passwort-Login und kein Root-Login per SSH.
 * VirtualBox Guest Additions (von der eingelegten CD), `entwickler` in der Gruppe `vboxsf` für gemeinsame Ordner. Wirkt nach Neustart bzw. neuer Anmeldung. Compiler und Kernel-Header bleiben installiert, damit die Module nach Kernel-Updates neu gebaut werden.
 * `vault-unlock`, `vault-lock`, `vault-pass` in `/usr/local/bin`: das Vault-Passwort liegt nur im Kernel-Keyring, 12 Stunden lang.
+* `vault-pass-none` in `/usr/local/bin`: Platzhalter-Passwort für Prüfungen ohne Entschlüsselung (Syntaxcheck, ansible-lint), siehe README von `haus-it-ansible`.
 * Git ohne festen Autor: der Autor kommt per `SetEnv` vom SSH-Client der jeweiligen Person.
 * Shell-Komfort für `entwickler` (siehe Kommandozeile).
 * Schlüssel von `entwickler` in `~/.ssh`:
@@ -305,3 +306,4 @@ Nach einem Neustart der VM ist das Vault-Passwort weg (kein [vault] im Prompt).
 * `vault-unlock` einmal je Arbeitstag bzw. nach jedem Start der VM. `VAULT_TTL=<sekunden>` ändert die Dauer.
 * `vault-lock` sperrt vorzeitig.
 * `vault-pass` liest nur aus dem Keyring und fragt nie; es ist das `vault_password_file` in `haus-it-ansible`.
+* `vault-pass-none` gibt nur einen Platzhalter aus. Für Prüfungen per `ANSIBLE_VAULT_PASSWORD_FILE`, nie als `vault_password_file` in `ansible.cfg`: `ansible-vault create`/`encrypt` würde sonst mit dem Platzhalter verschlüsseln.

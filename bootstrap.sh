@@ -128,8 +128,9 @@ fi
 systemctl reload ssh
 
 # --- vault password in the kernel keyring ------------------------------------
-step "vault-unlock, vault-lock, vault-pass"
-install -m 0755 "$HERE"/bin/vault-unlock "$HERE"/bin/vault-lock "$HERE"/bin/vault-pass /usr/local/bin/
+step "vault-unlock, vault-lock, vault-pass, vault-pass-none"
+install -m 0755 "$HERE"/bin/vault-unlock "$HERE"/bin/vault-lock "$HERE"/bin/vault-pass \
+  "$HERE"/bin/vault-pass-none /usr/local/bin/
 
 # --- git ---------------------------------------------------------------------
 step "git"

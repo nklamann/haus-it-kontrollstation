@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Placeholder vault password for checks that decrypt nothing (--syntax-check,
+# ansible-lint). Ansible loads the vault password file on every start, so with
+# vault-pass these checks would need an unlocked vault.
+# Use only via ANSIBLE_VAULT_PASSWORD_FILE for checks, never in ansible.cfg:
+# ansible-vault create/encrypt would encrypt with this placeholder.
+echo "vault-pass-none: placeholder, decrypts nothing"
