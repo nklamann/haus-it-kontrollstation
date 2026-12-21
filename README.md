@@ -139,11 +139,11 @@ Gilt für Erstaufbau und Neubau.
 
 ## Prozess: Gemeinsamer Ordner für KeePassXC
 
-Zweck: Ansible liest Schlüsselmaterial direkt aus der KeePassXC-Datenbank (`Haus-IT.kdbx`) auf Windows. Damit entfällt das Hin- und Herkopieren von Schlüsseln zwischen Windows und VM.
+Zweck: Ansible liest Schlüsselmaterial direkt aus der KeePassXC-Datenbank (`Haus-IT-technical.kdbx`) auf Windows. Damit entfällt das Hin- und Herkopieren von Schlüsseln zwischen Windows und VM.
 
 Einrichten (VM-Einstellungen → Gemeinsame Ordner, braucht die Guest Additions):
 
-* Ordnerpfad: eigener Windows-Ordner, der nur `Haus-IT.kdbx` enthält
+* Ordnerpfad: eigener Windows-Ordner, der nur `Haus-IT-technical.kdbx` enthält
 * Name: `keepass`
 * Automatisch einbinden: ja, ohne Einbindepunkt
 * Permanent: ja
@@ -151,7 +151,7 @@ Einrichten (VM-Einstellungen → Gemeinsame Ordner, braucht die Guest Additions)
 In der VM:
 
 * Eingehängt unter `/media/sf_keepass`, Eigentümer `root:vboxsf`, Rechte `0770`.
-* Pfad für Ansible: `/media/sf_keepass/Haus-IT.kdbx`.
+* Pfad für Ansible: `/media/sf_keepass/Haus-IT-technical.kdbx`.
 * `entwickler` ist in der Gruppe `vboxsf` (Bootstrap), wirksam ab der nächsten Anmeldung.
 
 Sicherheit:
@@ -215,6 +215,7 @@ Sicherheit:
 * VirtualBox Guest Additions (von der eingelegten CD), `entwickler` in der Gruppe `vboxsf` für gemeinsame Ordner. Wirkt nach Neustart bzw. neuer Anmeldung. Compiler und Kernel-Header bleiben installiert, damit die Module nach Kernel-Updates neu gebaut werden.
 * `vault-unlock`, `vault-lock`, `vault-pass` in `/usr/local/bin`: das Vault-Passwort liegt nur im Kernel-Keyring, 12 Stunden lang.
 * `vault-pass-none` in `/usr/local/bin`: Platzhalter-Passwort für Prüfungen ohne Entschlüsselung (Syntaxcheck, ansible-lint), siehe README von `haus-it-ansible`.
+* `kdbx-unlock`, `kdbx-lock`, `kdbx-pass` in `/usr/local/bin`: das Masterpasswort der KeePassXC-Datenbank liegt nur im Kernel-Keyring, 15 Minuten lang.
 * Git ohne festen Autor: der Autor kommt per `SetEnv` vom SSH-Client der jeweiligen Person.
 * Shell-Komfort für `entwickler` (siehe Kommandozeile).
 * Schlüssel von `entwickler` in `~/.ssh`:
@@ -321,10 +322,12 @@ CA-Schlüssel:
 
 Gearbeitet wird in VS Code (Remote-SSH). Ansible, Git und `vault-unlock` laufen dabei im Terminal von VS Code: einer bash als `entwickler` auf der VM. Deshalb bringt der Bootstrap etwas Komfort mit (`shell/bashrc`, nach `/usr/local/share/haus-it/bashrc`, eingebunden am Ende von `~/.bashrc`):
 
-* Prompt: `entwickler@vm:~/haus-it-ansible (main *) [venv] [vault] $`
+* Prompt: `entwickler@vm:~/haus-it-ansible (main *) [venv] [vault] [kdbx] $`
   * Git-Branch mit Zustand (`*` geändert, `%` unversioniert, `<`/`>` hinter bzw. vor GitHub).
   * `[venv]`, wenn ein venv aktiv ist.
   * `[vault]`, solange das Vault-Passwort im Keyring liegt.
+  * `[kdbx]`, solange das KeePass-Masterpasswort im Keyring liegt.
+* `ANSIBLE_KEEPASS_SOCKET` legt den Socket des KeePass-Lookups von Ansible in `$XDG_RUNTIME_DIR` statt nach `/tmp`.
 * Das `.venv` eines Repos wird beim Wechsel in das Repo aktiviert und beim Verlassen deaktiviert; `source .venv/bin/activate` entfällt.
 * Ergänzung per Tab für Ansible, Git, SSH (`bash-completion`).
 * History mit 10 000 Einträgen und Zeitstempel, sofort geschrieben, damit mehrere Terminals sie teilen.
@@ -354,3 +357,11 @@ Nach einem Neustart der VM ist das Vault-Passwort weg (kein [vault] im Prompt).
 * `vault-lock` sperrt vorzeitig.
 * `vault-pass` liest nur aus dem Keyring und fragt nie; es ist das `vault_password_file` in `haus-it-ansible`.
 * `vault-pass-none` gibt nur einen Platzhalter aus. Für Prüfungen per `ANSIBLE_VAULT_PASSWORD_FILE`, nie als `vault_password_file` in `ansible.cfg`: `ansible-vault create`/`encrypt` würde sonst mit dem Platzhalter verschlüsseln.
+
+### KeePass-Masterpasswort für Ansible
+
+* Ansible liest Geheimnisse direkt aus `Haus-IT-technical.kdbx`, aber nur, wenn es eines auf einen Host schreibt, das dort fehlt. Normale Läufe brauchen die KDBX nicht.
+* Bricht ein Lauf mit „KDBX gesperrt“ ab: `kdbx-unlock`, Lauf wiederholen. `KDBX_TTL=<sekunden>` ändert die Dauer (Standard 15 Minuten).
+* `kdbx-lock` sperrt vorzeitig.
+* `kdbx-pass` liest nur aus dem Keyring und fragt nie; `haus-it-ansible` holt damit `keepass_psw`.
+* Kein Teil von ansible-vault: Das Vault-Passwort liegt den ganzen Tag im Keyring, die KDBX enthält mehr (u. a. den Schlüssel der User-CA).

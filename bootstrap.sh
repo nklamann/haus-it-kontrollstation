@@ -132,6 +132,11 @@ step "vault-unlock, vault-lock, vault-pass, vault-pass-none"
 install -m 0755 "$HERE"/bin/vault-unlock "$HERE"/bin/vault-lock "$HERE"/bin/vault-pass \
   "$HERE"/bin/vault-pass-none /usr/local/bin/
 
+# --- KeePassXC master password in the kernel keyring -------------------------
+step "kdbx-unlock, kdbx-lock, kdbx-pass"
+install -m 0755 "$HERE"/bin/kdbx-unlock "$HERE"/bin/kdbx-lock "$HERE"/bin/kdbx-pass \
+  /usr/local/bin/
+
 # --- git ---------------------------------------------------------------------
 step "git"
 git config --system init.defaultBranch main

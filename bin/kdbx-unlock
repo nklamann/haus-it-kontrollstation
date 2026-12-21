@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Stores the master password of the KeePassXC database (Haus-IT-technical.kdbx) in the
+# persistent kernel keyring of the current user, for a short time (KDBX_TTL in
+# seconds, default 15 min). Ansible needs it only when it writes a missing
+# secret to a host. The password never touches the disk.
+set -euo pipefail
+
+readonly KEY=keepass-kdbx
+ttl="${KDBX_TTL:-900}"
+
+# The VS Code server outlives the SSH login that started it; PAM then revokes
+# its session keyring. Without one the persistent keyring is not possessed
+# (no search, no write), so give this script a fresh session keyring.
+keyctl rdescribe @s >/dev/null 2>&1 || keyctl new_session >/dev/null
+keyring="$(keyctl get_persistent @s)"
+read -rsp "KeePass-Masterpasswort: " pw
+echo
+[[ -n $pw ]] || { echo "Leer, nichts gespeichert." >&2; exit 1; }
+
+id="$(printf '%s' "$pw" | keyctl padd user "$KEY" "$keyring")"
+unset pw
+# possessor and user (same UID, also from other sessions such as VS Code): all
+keyctl setperm "$id" 0x3f3f0000
+keyctl timeout "$id" "$ttl"
+echo "KDBX entsperrt für $((ttl / 60)) min."

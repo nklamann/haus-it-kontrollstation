@@ -30,7 +30,14 @@ _haus_it_venv() {
   fi
 }
 
-# --- prompt: entwickler@vm:~/haus-it-ansible (main *) [venv] [vault] $ -------
+# --- KeePass lookup of Ansible (viczem.keepass) ------------------------------
+# Its helper process serves the opened KDBX on a socket, by default in /tmp;
+# keep it in the private runtime directory instead.
+if [[ -n ${XDG_RUNTIME_DIR:-} ]]; then
+  export ANSIBLE_KEEPASS_SOCKET="$XDG_RUNTIME_DIR/ansible-keepass.sock"
+fi
+
+# --- prompt: entwickler@vm:~/haus-it-ansible (main *) [venv] [vault] [kdbx] $
 if [[ -r /usr/lib/git-core/git-sh-prompt ]]; then
   . /usr/lib/git-core/git-sh-prompt
   GIT_PS1_SHOWDIRTYSTATE=1
@@ -44,7 +51,12 @@ _haus_it_vault() {
   keyctl search "$(keyctl get_persistent @u 2>/dev/null)" user ansible-vault &>/dev/null \
     && printf ' [vault]'
 }
-PS1='\[\e[32m\]\u@\h\[\e[0m\]:\[\e[34m\]\w\[\e[0m\]$(__git_ps1 " (%s)")${VIRTUAL_ENV:+ [venv]}\[\e[33m\]$(_haus_it_vault)\[\e[0m\]\$ '
+# [kdbx] while the KeePassXC master password is in the keyring (kdbx-unlock)
+_haus_it_kdbx() {
+  keyctl search "$(keyctl get_persistent @u 2>/dev/null)" user keepass-kdbx &>/dev/null \
+    && printf ' [kdbx]'
+}
+PS1='\[\e[32m\]\u@\h\[\e[0m\]:\[\e[34m\]\w\[\e[0m\]$(__git_ps1 " (%s)")${VIRTUAL_ENV:+ [venv]}\[\e[33m\]$(_haus_it_vault)$(_haus_it_kdbx)\[\e[0m\]\$ '
 
 PROMPT_COMMAND="history -a; _haus_it_venv"
 

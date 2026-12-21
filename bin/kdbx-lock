@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Removes the KeePassXC master password from the keyring before it expires.
+set -euo pipefail
+
+# The VS Code server outlives the SSH login that started it; PAM then revokes
+# its session keyring. Without one the persistent keyring is not possessed
+# (no search, no write), so give this script a fresh session keyring.
+keyctl rdescribe @s >/dev/null 2>&1 || keyctl new_session >/dev/null
+keyring="$(keyctl get_persistent @s)"
+if id="$(keyctl search "$keyring" user keepass-kdbx 2>/dev/null)"; then
+  keyctl revoke "$id"
+  keyctl unlink "$id" "$keyring" >/dev/null
+  echo "KDBX gesperrt."
+else
+  echo "KDBX war nicht entsperrt."
+fi

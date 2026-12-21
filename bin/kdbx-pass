@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Prints the KeePassXC master password from the keyring, for keepass_psw in
+# haus-it-ansible. Never asks. Without an entry it fails with a hint, so no
+# Ansible run waits for input.
+set -euo pipefail
+
+# The VS Code server outlives the SSH login that started it; PAM then revokes
+# its session keyring. Without one the persistent keyring is not possessed
+# (no search, no write), so give this script a fresh session keyring.
+keyctl rdescribe @s >/dev/null 2>&1 || keyctl new_session >/dev/null
+keyring="$(keyctl get_persistent @s)"
+if ! id="$(keyctl search "$keyring" user keepass-kdbx 2>/dev/null)"; then
+  echo "KDBX gesperrt: erst kdbx-unlock aufrufen." >&2
+  exit 1
+fi
+keyctl pipe "$id"
