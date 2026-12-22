@@ -362,6 +362,7 @@ Nach einem Neustart der VM ist das Vault-Passwort weg (kein [vault] im Prompt).
 
 * Ansible liest Geheimnisse direkt aus `Haus-IT-technical.kdbx`, aber nur, wenn es eines auf einen Host schreibt, das dort fehlt. Normale Läufe brauchen die KDBX nicht.
 * Bricht ein Lauf mit „KDBX gesperrt“ ab: `kdbx-unlock`, Lauf wiederholen. `KDBX_TTL=<sekunden>` ändert die Dauer (Standard 15 Minuten).
+* `kdbx-unlock` öffnet die Datenbank vor dem Speichern einmal zur Probe (`python3-pykeepass`); ein falsches Passwort wird nicht gespeichert. `KDBX_FILE=<pfad>` nimmt eine andere Datenbank.
 * `kdbx-lock` sperrt vorzeitig.
 * `kdbx-pass` liest nur aus dem Keyring und fragt nie; `haus-it-ansible` holt damit `keepass_psw`.
 * Kein Teil von ansible-vault: Das Vault-Passwort liegt den ganzen Tag im Keyring, die KDBX enthält mehr (u. a. den Schlüssel der User-CA).

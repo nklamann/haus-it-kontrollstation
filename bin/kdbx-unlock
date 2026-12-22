@@ -3,10 +3,17 @@
 # persistent kernel keyring of the current user, for a short time (KDBX_TTL in
 # seconds, default 15 min). Ansible needs it only when it writes a missing
 # secret to a host. The password never touches the disk.
+# Opens the database once first: a wrong password is not stored.
 set -euo pipefail
 
 readonly KEY=keepass-kdbx
 ttl="${KDBX_TTL:-900}"
+kdbx="${KDBX_FILE:-/media/sf_keepass/Haus-IT-technical.kdbx}"
+
+[[ -r $kdbx ]] || {
+  echo "$kdbx nicht lesbar (gemeinsamer Ordner eingehängt?)." >&2
+  exit 1
+}
 
 # The VS Code server outlives the SSH login that started it; PAM then revokes
 # its session keyring. Without one the persistent keyring is not possessed
@@ -16,6 +23,27 @@ keyring="$(keyctl get_persistent @s)"
 read -rsp "KeePass-Masterpasswort: " pw
 echo
 [[ -n $pw ]] || { echo "Leer, nichts gespeichert." >&2; exit 1; }
+
+# Password on stdin, not as an argument (visible in ps).
+# Exit codes: 0 opened, 2 wrong password, 1 other error.
+rc=0
+printf '%s' "$pw" | /usr/bin/python3 -I -c '
+import sys
+from pykeepass import PyKeePass
+from pykeepass.exceptions import CredentialsError
+try:
+    PyKeePass(sys.argv[1], sys.stdin.read())
+except CredentialsError:
+    sys.exit(2)
+except Exception as e:
+    print(f"KDBX nicht zu öffnen: {type(e).__name__}: {e}", file=sys.stderr)
+    sys.exit(1)
+' "$kdbx" || rc=$?
+if [[ $rc -ne 0 ]]; then
+  unset pw
+  [[ $rc -eq 2 ]] && echo "Falsches Passwort, nichts gespeichert." >&2
+  exit 1
+fi
 
 id="$(printf '%s' "$pw" | keyctl padd user "$KEY" "$keyring")"
 unset pw

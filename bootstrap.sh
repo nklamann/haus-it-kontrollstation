@@ -44,9 +44,11 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
 # python3-venv: the Ansible repo creates its venv itself
 # sshpass: ansible -k (password login of the installation user on new hosts)
+# python3-pykeepass: kdbx-unlock checks the password before storing it
 apt-get install -y -q --no-install-recommends \
   openssh-server openssh-client git python3 python3-venv keyutils sudo \
-  curl ca-certificates rsync less bash-completion sshpass locales
+  curl ca-certificates rsync less bash-completion sshpass locales \
+  python3-pykeepass
 # VirtualBox Guest Additions build their kernel modules, also after kernel updates
 apt-get install -y -q --no-install-recommends \
   build-essential linux-headers-amd64 bzip2
